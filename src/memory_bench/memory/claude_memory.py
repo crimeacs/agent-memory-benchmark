@@ -65,6 +65,14 @@ class HermesRawlogLogProvider(_HermesCLB):
                    "DolphinBench: log_describe/search/query).")
 
 
+class HermesRawlogHsProvider(_HermesCLB):
+    name = "hermes-rawlog-hs"
+    variant = "raw-log-on-hindsight-sessions"
+    description = ("The raw log with Hindsight as its store: the past appended to Hindsight sessions (chunks retain, "
+                   "no LLM, no observations) and read with Hindsight's session search instead of local SQLite; "
+                   "nothing injected. dolphinbench/harness/hs_sessions_mcp.py.")
+
+
 class HermesDefaultProvider(_HermesCLB):
     name = "hermes-default"
     variant = "builtin-memory+session_search"

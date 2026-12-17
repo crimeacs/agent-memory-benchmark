@@ -637,3 +637,63 @@ class HermesRawlogLog(_HermesArm):
         with sqlite3.connect(self._db) as db:
             out["log_turns"] = db.execute("select count(*) from turns").fetchone()[0]
         return out
+
+
+# The same raw log stored in and searched on Hindsight sessions (dolphinbench/harness/hs_sessions_mcp.py --kind
+# sessions): each finished episode appended to its own session in a fresh bank (chunks retain, no observations: no
+# LLM on the server), read with Hindsight's session search, turns and session list. sessions_query (SQL) has no
+# Hindsight counterpart and is dropped; the prompt and status line name only the tools there are.
+HS_LOG_PROMPT = LOG_LOG_PROMPT.replace(
+    "per-episode SQLite DBs and synced to index.sqlite", "Hindsight, one session per episode").replace(
+    "mcp__log__sessions_list, mcp__log__sessions_search, mcp__log__sessions_read, and "
+    "mcp__log__sessions_query (SQLite SQL) directly", "mcp__log__sessions_list, mcp__log__sessions_search, and "
+    "mcp__log__sessions_read directly")
+HS_LOG_STATUS = (LOG_STATUS[0], LOG_STATUS[1].replace("are stored in sessions/ and indexed in index.sqlite",
+                                                      "are stored in Hindsight"))
+assert HS_LOG_PROMPT.count("Hindsight") == 1 and "sessions_query" not in HS_LOG_PROMPT and HS_LOG_STATUS[1] != LOG_STATUS[1]
+
+
+@register_system("amb_hermes_rawlog_hs")
+class HermesRawlogHs(HermesRawlogLog):
+    system_prompt = HS_LOG_PROMPT
+    status_line = HS_LOG_STATUS
+
+    def __init__(self, model: Optional[str] = None, reasoning: Optional[str] = None, timeout: int = 900):
+        _HermesArm.__init__(self, model, reasoning, timeout)
+        import importlib.util
+        script = str(Path(__file__).resolve().parents[3] / "dolphinbench" / "harness" / "hs_sessions_mcp.py")
+        spec = importlib.util.spec_from_file_location("hs_sessions_mcp", script)
+        self._hsl = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self._hsl)
+        _, python = _log_mcp()
+        self._script, self._python = script, python
+        self._episode: list[dict] = []
+        self._open_bank()
+
+    def _open_bank(self) -> None:
+        self._bank = f"amb-hslog-clb-{uuid.uuid4().hex[:8]}"
+        self._store = self._hsl.HS(os.environ["HINDSIGHT_HTTP_URL"], os.environ.get("HINDSIGHT_HTTP_KEY", ""), self._bank)
+        self._store.setup_bank()
+        self.mcp_servers = {"log": {"command": self._python[0],
+                                    "args": [*self._python[1:], self._script, "serve", "--kind", "sessions"],
+                                    "env": {"HS_URL": self._store.url, "HS_KEY": self._store.key, "HS_BANK": self._bank},
+                                    "tools": {"resources": False, "prompts": False}}}
+
+    def observe(self, observation: Observation, next_query: Optional[Query] = None) -> None:
+        if content := observation.content.strip():
+            self._episode.append({"role": "user", "content": f"FEEDBACK: {content}"})
+        if observation_marks_instance_complete(observation) and self._episode:
+            self._hsl.add_episode(self._store, self._done + 1, self._episode)  # before _done moves on
+            self._episode = []
+        _HermesArm.observe(self, observation, next_query)
+
+    def reset(self) -> None:
+        _HermesArm.reset(self)  # the old bank stays on the server, for inspection
+        self._episode = []
+        self._open_bank()
+
+    def get_run_artifacts(self) -> dict[str, Any]:
+        out = _HermesArm.get_run_artifacts(self)
+        out["hindsight_bank"] = self._bank
+        out["log_turns"] = sum(s["turn_count"] for s in self._store.sessions()["items"])
+        return out

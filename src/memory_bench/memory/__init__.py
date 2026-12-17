@@ -17,7 +17,7 @@ from .claude_memory import (ClaudeStockHindsightProvider, ClaudeStockProvider, H
                             HermesHindsightLookupProvider, HermesHindsightRecall2kProvider,
                             HermesHindsightSyncRetainProvider, HermesHindsightTunedProvider, HermesHybridProvider,
                             HermesInjectProvider, HermesDefaultProvider, HermesNoneProvider,
-                            HermesRawlogLogProvider, HermesRawlogProvider)
+                            HermesRawlogHsProvider, HermesRawlogLogProvider, HermesRawlogProvider)
 
 REGISTRY: dict[str, type[MemoryProvider]] = {
     "vanilla": NoMemoryProvider,
@@ -28,6 +28,7 @@ REGISTRY: dict[str, type[MemoryProvider]] = {
     "hermes-none": HermesNoneProvider,
     "hermes-rawlog": HermesRawlogProvider,
     "hermes-rawlog-log": HermesRawlogLogProvider,
+    "hermes-rawlog-hs": HermesRawlogHsProvider,
     "hermes-default": HermesDefaultProvider,
     "hermes-inject": HermesInjectProvider,
     "hermes-hybrid": HermesHybridProvider,

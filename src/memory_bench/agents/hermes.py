@@ -29,7 +29,7 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
-SETUPS = ("none", "default", "rawlog", "rawlog-log", "hindsight-context", "hindsight-hybrid")
+SETUPS = ("none", "default", "rawlog", "rawlog-log", "rawlog-hs", "hindsight-context", "hindsight-hybrid")
 
 PERSONALITY = "You are Hermes Agent. Be direct, helpful, concise, and use tools to complete requested actions."
 # The instruction Hatchery's raw-log agent ran with (clavia-labs/agent-memory-benchmarks@69d7a69,
@@ -52,6 +52,11 @@ LOG_INSTRUCTION = (
     "Always check whether later messages updated earlier facts or rules, then complete the request accurately using "
     "the available app tools."
 )
+# rawlog-hs: the same instruction, the log served from Hindsight sessions (dolphinbench/harness/hs_sessions_mcp.py):
+# its search and a read for whole messages; log.ts' SQL tools (log_query, log_describe) have no Hindsight counterpart.
+HS_LOG_INSTRUCTION = LOG_INSTRUCTION.replace(
+    "(`mcp__log__log_search`, `mcp__log__log_query`, `mcp__log__log_describe`)", "(`mcp__log__log_search`, `mcp__log__log_read`)")
+assert HS_LOG_INSTRUCTION != LOG_INSTRUCTION
 # Hermes' default deferred-tool list (hermes_cli/config_defaults.py at the pinned commit) minus
 # session_search, so the raw log's search is as visible as the memory tool and the plugin's tools.
 DEFER = ["computer_use", "image_generate", "todo_list", "process_manage", "cronjob_manage", "browser_vault",
@@ -141,6 +146,7 @@ def profile_config(run: Run) -> dict:
             "personalities": {"default": PERSONALITY},
             **({"system_prompt": RAWLOG_INSTRUCTION} if s == "rawlog" else {}),
             **({"system_prompt": LOG_INSTRUCTION} if s == "rawlog-log" else {}),
+            **({"system_prompt": HS_LOG_INSTRUCTION} if s == "rawlog-hs" else {}),
             **({"system_prompt": os.environ["AMB_HS_PROMPT"]} if s.startswith("hindsight") and os.environ.get("AMB_HS_PROMPT") else {}),
             "api_max_retries": 8, "retry_rate_limits_until_success": True,
             "reasoning_effort": run.reasoning, "max_turns": run.max_turns,
@@ -209,6 +215,8 @@ class Docker(Container):
     def put(self, local: Path, remote: str) -> None:
         self.sh(f"mkdir -p {shlex.quote(str(Path(remote).parent))}")
         subprocess.run(["docker", "cp", str(local), f"{self.id}:{remote}"], check=True, capture_output=True)
+        # docker cp keeps the host's owner and modes (a 0700 temp dir): hand the copy to the agent user
+        subprocess.run(["docker", "exec", "-u", "0", self.id, "chown", "-R", "agent", remote], check=True, capture_output=True)
 
     def get(self, remote: str, local: Path) -> bool:
         return subprocess.run(["docker", "cp", f"{self.id}:{remote}", str(local)], capture_output=True).returncode == 0
@@ -302,6 +310,8 @@ def _run_in(c: Container, spec: Run, collect: list[str]) -> Result:
         if plugin := os.environ.get("AMB_HS_PLUGIN_DIR"):   # experiments: a modified plugin
             for f in Path(plugin).glob("*.py"):
                 c.put(f, f"{PROFILE_DIR}/plugins/hindsight/{f.name}")
+    # some Docker hosts (OrbStack) run `docker exec` with umask 000; Hermes refuses a group/world-writable profile
+    c.sh(f"chmod -R go-w {HOME} {WORK}")
     env = {"HERMES_HOME": HOME, **({"DOLPHINBENCH_HINDSIGHT_READ_ONLY": "1"} if m.read_only else {}), **spec.env}
     exports = " ".join(f"{k}={shlex.quote(v)}" for k, v in env.items())
     t0 = time.perf_counter()

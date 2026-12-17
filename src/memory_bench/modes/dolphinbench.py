@@ -29,7 +29,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[3]
 _HARNESS = _REPO_ROOT / "dolphinbench" / "harness"
 _RUN_PY = _HARNESS / "run.py"
 # AMB memory name -> isolated.py set-up (agents/hermes.py SETUPS)
-SETUPS = {"hermes-hybrid": "hindsight-hybrid", "hermes-inject": "hindsight-context", "hermes-rawlog-log": "rawlog-log",
+SETUPS = {"hermes-hybrid": "hindsight-hybrid", "hermes-inject": "hindsight-context", "hermes-rawlog-log": "rawlog-log", "hermes-rawlog-hs": "rawlog-hs",
           "hermes-rawlog": "rawlog", "hermes-default": "default", "hermes-none": "none"}
 
 

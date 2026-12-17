@@ -7,6 +7,11 @@ what carries over between events.
                   and session_search on, no instruction added
   hermes-rawlog   one home for the stream, session_search over every past session, plus Hatchery's
                   "search before acting" instruction (as in the memory study)
+  hermes-rawlog-hs hermes-rawlog with Hindsight as the store: Hermes' session_search off, and in its place
+                  a session_search over Hindsight sessions (dolphinbench/harness/hs_sessions_mcp.py --kind hermes).
+                  After each event its conversation (prompt and reply; for a ticket, the resolution and its
+                  reply too) is appended to a Hindsight session, in a fresh bank set to chunks retain with no
+                  observations (no LLM on the server). The same instruction, naming that tool; nothing injected.
   hermes-hindsight one home for the stream with the official Hindsight plugin (the catalog copy in
                   ~/.hermes/plugins/hindsight), as the memory study's hybrid arm sets it: auto-retain,
                   recall on the current message, its tools. One new bank per stream, kept afterwards.
@@ -63,6 +68,7 @@ ARMS = {
     "hermes-none": (False, ("memory",), False, False),
     "hermes-default": (True, ("memory", "session_search"), False, True),
     "hermes-rawlog": (False, ("memory", "session_search"), True, True),
+    "hermes-rawlog-hs": (False, ("memory", "log"), True, True),
     "hermes-hindsight": (False, ("memory",), False, True),  # the plugin's tools come in `memory`
     "hermes-hindsight-tuned": (False, ("memory",), False, True),
     "hermes-hindsight-lookup": (False, ("memory",), False, True),
@@ -119,6 +125,9 @@ RAWLOG_PROMPT = (
     "Always check whether later sessions updated earlier facts or rules, then complete the request accurately "
     "using the answer format."
 )
+HS_RAWLOG_PROMPT = RAWLOG_PROMPT.replace("using session_search", "using mcp__log__session_search")
+assert HS_RAWLOG_PROMPT != RAWLOG_PROMPT
+HS_SESSIONS = Path(__file__).resolve().parents[3] / "dolphinbench" / "harness" / "hs_sessions_mcp.py"
 # Hermes' default deferred tools minus session_search, as in the memory study (setups.py DEFER).
 DEFER = ["computer_use", "image_generate", "todo_list", "process_manage", "cronjob_manage", "browser_vault",
          "text_to_speech", "manage_connections", "drive_preview", "gui_tour", "desktop_preview", "annotate_preview",
@@ -183,6 +192,16 @@ class _Hermes:
         self.gateway: subprocess.Popen | None = None
         self.hindsight = HINDSIGHT.get(arm)
         self.bank, self.hs = "", None
+        self.hslog = None
+        if arm == "hermes-rawlog-hs":
+            import importlib.util
+            spec = importlib.util.spec_from_file_location("hs_sessions_mcp", HS_SESSIONS)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            self.hslog = mod.HS(os.environ["HINDSIGHT_HTTP_URL"], _hs_key(),
+                                os.environ.get("TRIAGE_BANK") or f"amb-hslog-triage-{uuid.uuid4().hex[:8]}")
+            self.hslog.setup_bank()
+            self.bank = self.hslog.bank
         if self.hindsight is not None:
             # TRIAGE_BANK: continue in an existing bank (with TRIAGE_SKIP_TICKETS) instead of a new one
             self.bank = os.environ.get("TRIAGE_BANK") or f"triage-{arm}-{uuid.uuid4().hex[:8]}"
@@ -202,19 +221,25 @@ class _Hermes:
         self.clock = _clock_dir(str(Path(shutil.which(self.bin) or self.bin).parent / "python"))
         home = Path(tempfile.mkdtemp(prefix="amb-triage-"))
         (home / "work").mkdir()
-        system = tb.handbook() + ("\n\n" + RAWLOG_PROMPT if self.rawlog else "")
+        system = tb.handbook() + ("\n\n" + (HS_RAWLOG_PROMPT if self.hslog else RAWLOG_PROMPT) if self.rawlog else "")
         mem = "true" if self.builtin else "false"
         (home / "config.yaml").write_text(
             f"model:\n  default: {self.model}\n  provider: anthropic\n"
             # use only the token we pass: never borrow (and refresh, logging out) the user's Claude Code login
             "auth:\n  adopt_external_logins: false\n"
             f"tools:\n  tool_search:\n    defer: {json.dumps(DEFER)}\n"
-            f"memory:\n  memory_enabled: {mem}\n  user_profile_enabled: {mem}\n"
+            # rawlog-hs: Hermes defers MCP tools behind tool_search; the raw log's session_search is shown up
+            # front, so this one is too (its only other toolset, memory, is empty with built-in memory off)
+            + ("    enabled: \"off\"\n" if self.hslog else "")
+            + f"memory:\n  memory_enabled: {mem}\n  user_profile_enabled: {mem}\n"
             + ("  provider: hindsight\nlogging:\n  level: DEBUG\n  max_size_mb: 2000\n" if self.hindsight is not None else "")
+            + (f"mcp_servers: {json.dumps(self._hslog_server())}\n" if self.hslog else "")
             + f"agent:\n  system_prompt: {json.dumps(system)}\n"  # JSON is valid YAML
             "  api_max_retries: 8\n  retry_rate_limits_until_success: true\n")
         env_file = home / ".env"
-        env_file.write_text(f"CLAUDE_CODE_OAUTH_TOKEN={os.environ['CLAUDE_CODE_OAUTH_TOKEN']}\n")
+        # the log server's key comes from .env (never kept in a trace), not from config.yaml
+        env_file.write_text(f"CLAUDE_CODE_OAUTH_TOKEN={os.environ['CLAUDE_CODE_OAUTH_TOKEN']}\n"
+                            + (f"AMB_HSLOG_KEY={self.hslog.key}\n" if self.hslog else ""))
         env_file.chmod(0o600)
         if self.hindsight is not None:
             plugin = Path(os.path.expanduser(os.environ.get("TRIAGE_PLUGIN_DIR", "~/.hermes/plugins/hindsight")))
@@ -230,6 +255,22 @@ class _Hermes:
         self.home = home
         # the first start of a plugin home builds its dependency environment: minutes, not seconds
         self._start_gateway(timeout=1800 if self.hindsight is not None else 300)
+
+    def _hslog_server(self) -> dict:
+        # mcp 1.x: the server uses its low-level decorator API, which mcp 2 (Hermes' own environment) dropped
+        uv = shutil.which("uv") or "uv"
+        return {"log": {"command": uv, "args": ["run", "--no-project", "--quiet", "--with", "mcp==1.30.0", "python",
+                                                str(HS_SESSIONS), "serve", "--kind", "hermes"],
+                        "env": {"HS_URL": self.hslog.url, "HS_KEY": "${AMB_HSLOG_KEY}", "HS_BANK": self.hslog.bank},
+                        "tools": {"resources": False, "prompts": False}}}
+
+    def log_event(self, sid: str, turns: list[tuple[str, str, datetime]]) -> None:
+        """rawlog-hs: one event's conversation into its Hindsight session, dated when it happened."""
+        if self.hslog is None:
+            return
+        self.hslog.append(sid, [{"id": f"{sid}-{i}", "role": role, "content": text,
+                                 "timestamp": at.replace(tzinfo=ZoneInfo(TZ)).isoformat()}
+                                for i, (role, text, at) in enumerate(turns)])
 
     def _env(self, now: datetime | None = None) -> dict:
         env = {**os.environ, "HERMES_HOME": str(self.home), "HERMES_TIMEZONE": TZ}
@@ -293,7 +334,7 @@ class _Hermes:
                 + u["cache_write_tokens"] * p["cache_write"] + u["output_tokens"] * p["output"]) / 1e6
         names = [(tc.get("function") or {}).get("name", "") for (raw,) in calls for tc in json.loads(raw or "[]")]
         return {**u, "cost_usd": round(cost, 6), "tools": names,
-                "memory_calls": sum(n in MEMORY_TOOLS or n.startswith("hindsight_") for n in names)}
+                "memory_calls": sum(n in MEMORY_TOOLS or n.startswith(("hindsight_", "mcp__log__", "mcp_log_")) for n in names)}
 
     def log_size(self) -> int:
         log = self.home / "logs" / "agent.log"
@@ -438,7 +479,8 @@ def run_stream(arm: str, split: str, max_tickets: int | None, model: str, reason
                 if not agent.remembers:
                     continue  # nothing would keep it
                 t0 = time.perf_counter()
-                _, sid = agent.turn(announcement_prompt(e), tb.when(e))
+                reply, sid = agent.turn(announcement_prompt(e), tb.when(e))
+                agent.log_event(sid, [("user", announcement_prompt(e), tb.when(e)), ("assistant", reply, tb.when(e))])
                 other["announcements"] += 1
                 other["seconds"] += time.perf_counter() - t0
                 other["cost_usd"] += agent.session_stats(sid)["cost_usd"]
@@ -453,15 +495,21 @@ def run_stream(arm: str, split: str, max_tickets: int | None, model: str, reason
             at = tb.when(e)
             reply, sid = agent.turn(ticket_prompt(e), at)
             agent.check_clock(sid, e["date"])
+            convo = [("user", ticket_prompt(e), at), ("assistant", reply, at)]
             answer = tb.parse_answer(reply)
             if answer is None:  # one repair turn
-                reply, _ = agent.turn("Your reply was not a JSON object. Reply with only the JSON object, nothing else.", at, sid)
+                repair = "Your reply was not a JSON object. Reply with only the JSON object, nothing else."
+                reply, _ = agent.turn(repair, at, sid)
+                convo += [("user", repair, at), ("assistant", reply, at)]
                 answer = tb.parse_answer(reply)
             seconds = time.perf_counter() - t0
             recalls = agent.auto_recalls(log_at)  # the ticket turn's only, before the resolution's
             fields = tb.grade(e, answer, events)
             if agent.remembers:
-                agent.turn(tb.resolution(e) + "\n\nReply with: noted.", at + timedelta(minutes=2), sid)
+                res_at = at + timedelta(minutes=2)
+                noted, _ = agent.turn(tb.resolution(e) + "\n\nReply with: noted.", res_at, sid)
+                agent.log_event(sid, [*convo, ("user", tb.resolution(e) + "\n\nReply with: noted.", res_at),
+                                      ("assistant", noted, res_at)])
             bank_wait = 0.0
             if agent.hs is not None and not background:
                 t1 = time.perf_counter()

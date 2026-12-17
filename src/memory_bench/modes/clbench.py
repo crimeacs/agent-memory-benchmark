@@ -38,6 +38,7 @@ ARMS = {
     "hermes-inject": "amb_hermes_inject",
     "hermes-hybrid": "amb_hermes_hybrid",
     "hermes-rawlog-log": "amb_hermes_rawlog_log",  # Hatchery's published CL-Bench raw log
+    "hermes-rawlog-hs": "amb_hermes_rawlog_hs",  # the same, stored in and searched on Hindsight sessions
 }
 
 

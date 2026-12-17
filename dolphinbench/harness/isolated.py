@@ -69,10 +69,15 @@ def run_test(persona: str, test_id: str, memory: hermes.Memory, model: str) -> d
                               "tools": {"resources": False, "prompts": False}}
             files[f"{LOG}/log_mcp.py"] = Path(__file__).resolve().parent / "log_mcp.py"
             files[f"{LOG}/log.db"] = memory.store
+        if memory.setup == "rawlog-hs":   # the same log, on Hindsight: its session search over the persona's messages
+            servers["log"] = {"command": "/opt/apps-venv/bin/python", "args": [f"{LOG}/hs_sessions_mcp.py", "serve", "--kind", "log"],
+                              "env": {"HS_URL": memory.hindsight_url, "HS_KEY": memory.hindsight_key, "HS_BANK": memory.bank},
+                              "tools": {"resources": False, "prompts": False}}
+            files[f"{LOG}/hs_sessions_mcp.py"] = Path(__file__).resolve().parent / "hs_sessions_mcp.py"
         result = hermes.run(hermes.Run(
             prompt=f"[{spec['narrative_anchor_date']}] {spec['test']}", model=model, memory=memory,
             # Hatchery's loop has only the app and log tools: no files, terminal or code to dig the log out with
-            toolsets=["dolphinbench-apps", "log"] if memory.setup == "rawlog-log" else (
+            toolsets=["dolphinbench-apps", "log"] if memory.setup in ("rawlog-log", "rawlog-hs") else (
                 os.environ["AMB_TOOLSETS"].split(",") if os.environ.get("AMB_TOOLSETS") else TOOLSETS),
             mcp_servers=servers, files=files,
             env=smoke.story_clock(spec)),
@@ -112,7 +117,7 @@ def memory_from_env(setup: str, persona: str, model: str, bank: str) -> hermes.M
     per_setup = {"hindsight-context": "HS_KEY_DOLPHIN_INJECT", "hindsight-hybrid": "HS_KEY_DOLPHIN_HYBRID"}
     key = os.environ.get(per_setup.get(setup, ""), "") or os.environ.get("HINDSIGHT_HTTP_KEY", "")
     return hermes.Memory(
-        setup=setup, bank=bank, hindsight_url=os.environ.get("HINDSIGHT_HTTP_URL", ""), hindsight_key=key,
+        setup=setup, bank=bank or (f"amb-hslog-{persona}" if setup == "rawlog-hs" else ""), hindsight_url=os.environ.get("HINDSIGHT_HTTP_URL", ""), hindsight_key=key,
         store=stores / f"rawlog-{persona}" / "state.db" if setup == "rawlog" else (
             stores / f"log-{persona}.db" if setup == "rawlog-log" else None),
         home=stores / f"default-{persona}-{model}" / "profiles" / "replay" if setup == "default" else None)

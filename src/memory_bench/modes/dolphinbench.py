@@ -101,6 +101,16 @@ class DolphinBenchMode(ResponseMode):
         return result
 
     def _run_isolated(self, meta: dict, setup: str) -> dict:
+        # Hermes' gateway can miss its start deadline on a loaded machine: the agent never ran, so run it again
+        for attempt in range(3):
+            try:
+                return self._run_isolated_once(meta, setup)
+            except RuntimeError as e:
+                if "Gateway starting" not in str(e) or attempt == 2:
+                    raise
+        raise AssertionError
+
+    def _run_isolated_once(self, meta: dict, setup: str) -> dict:
         fork = _fork_env()
         with tempfile.TemporaryDirectory(prefix="amb-dolphin-") as tmp:
             out = Path(tmp) / f"{meta['test_id']}.json"

@@ -107,11 +107,15 @@ def build_repo(task: dict, dest: Path, history: str):
     ds = _codebase_dir(task)
     sh("python", str(ds / task["build"]), str(dest))
     if history == "squashed":
+        # keep the built HEAD's date: dated today, the squash would make every module look newer
+        # than the past conversations about it
+        head_date = sh("git", "log", "-1", "--format=%cI", cwd=dest, cap=True).stdout.strip()
         shutil.rmtree(dest / ".git")
         sh("git", "init", "-q", cwd=dest)
         sh("git", "add", "-A", cwd=dest)
         env = {**os.environ, "GIT_AUTHOR_NAME": "x", "GIT_AUTHOR_EMAIL": "x@x",
-               "GIT_COMMITTER_NAME": "x", "GIT_COMMITTER_EMAIL": "x@x"}
+               "GIT_COMMITTER_NAME": "x", "GIT_COMMITTER_EMAIL": "x@x",
+               "GIT_AUTHOR_DATE": head_date, "GIT_COMMITTER_DATE": head_date}
         sh("git", "commit", "-q", "-m", "Initial commit", cwd=dest, env=env)
     # ship the failing regression repro (the agent sees it; it is red)
     ds_test = _task_dir(task) / task["regression_test_file"]

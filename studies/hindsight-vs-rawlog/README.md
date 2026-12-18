@@ -54,7 +54,7 @@ RUN=(uv run amb run --dataset clbench --split database_exploration --category de
 env "${CLB[@]}" CLB_LOG_MCP=$PWD/dolphinbench/harness/log_mcp.py \
   "${RUN[@]}" --memory hermes-rawlog-log --name raw-log
 # raw log on Hindsight sessions (HINDSIGHT_HTTP_URL / HINDSIGHT_HTTP_KEY: a new bank per rollout)
-env "${CLB[@]}" "${RUN[@]}" --memory hermes-rawlog-hs --name raw-log-hindsight-sessions
+env "${CLB[@]}" "${RUN[@]}" --memory hermes-rawlog-hs --name hindsight-sessions-search
 # Hindsight as shipped (the plugin as a user installs it: CLB_HERMES_PLUGIN_DIR, default ~/.hermes/plugins/hindsight)
 env "${CLB[@]}" "${HS[@]}" \
   "${RUN[@]}" --memory hermes-hybrid --name hindsight
@@ -75,7 +75,7 @@ env "${CLB[@]}" CLB_RUNS=3 "${HS[@]}" CLB_HS_EXTRA='{"recall_max_tokens": 1024}'
 ```bash
 uv run amb run --dataset triagebench --split hidden-500 --memory hermes-rawlog --name raw-log
 uv run amb run --dataset triagebench --split hidden-500 --memory hermes-hindsight --name hindsight
-uv run amb run --dataset triagebench --split hidden-500 --memory hermes-rawlog-hs --name raw-log-hindsight-sessions
+uv run amb run --dataset triagebench --split hidden-500 --memory hermes-rawlog-hs --name hindsight-sessions-search
 TRIAGE_BANK_WAIT=background \
   uv run amb run --dataset triagebench --split hidden-1000 --memory hermes-hindsight --name hindsight-back-to-back
 uv run amb run --dataset triagebench --split hidden-1000 --memory hermes-hindsight-recall2k --name hindsight-recall-2k-back-to-back

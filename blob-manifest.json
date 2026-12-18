@@ -687,5 +687,25 @@
   "outputs/relever/hindsight-kb-no-reranker/retrieval/relever.json.gz": {
     "sha": "b7815f403d95eefdd76707a69c2b3efa97e39f334772265ec38e171202c52062",
     "url": "https://l4cy6iaq2c4g2ldt.public.blob.vercel-storage.com/outputs/relever/hindsight-kb-no-reranker/retrieval/relever.json-C0G9yJdNs351bOXl6HqtC2r2s8FvWX.gz"
+  },
+  "outputs/clbench/hindsight-sessions-search/clbench/database_exploration.json.gz": {
+    "sha": "805cd0359472ba8a82bd4b4d4f8340efff1a2bda8d8964fcf3bb0279e1d58b58",
+    "url": "https://l4cy6iaq2c4g2ldt.public.blob.vercel-storage.com/outputs/clbench/hindsight-sessions-search/clbench/database_exploration.json-ZBrdrcX7mqPShGB9anFwyQi9kTmZoI.gz"
+  },
+  "outputs/dolphinbench/hindsight-sessions-search/dolphinbench/alex.json.gz": {
+    "sha": "875d37414c6cb1855db96e96f0eb16a8a6f5073484d22de154929c862c57bbf8",
+    "url": "https://l4cy6iaq2c4g2ldt.public.blob.vercel-storage.com/outputs/dolphinbench/hindsight-sessions-search/dolphinbench/alex.json-FNZ1FA513I3qxWNEuBDm6LB6Auddg1.gz"
+  },
+  "outputs/dolphinbench/hindsight-sessions-search/dolphinbench/morgan.json.gz": {
+    "sha": "d95d487216f164c465a76f6446217e151a15f75147e59c9c30253970e5fc0c25",
+    "url": "https://l4cy6iaq2c4g2ldt.public.blob.vercel-storage.com/outputs/dolphinbench/hindsight-sessions-search/dolphinbench/morgan.json-SkJG1JQCGf2jRLHfhnFSxvrPrCAPdT.gz"
+  },
+  "outputs/dolphinbench/hindsight-sessions-search/dolphinbench/riley.json.gz": {
+    "sha": "596d364921a4318428fea67fe88bb44746394ff708ec568083646739aa01243e",
+    "url": "https://l4cy6iaq2c4g2ldt.public.blob.vercel-storage.com/outputs/dolphinbench/hindsight-sessions-search/dolphinbench/riley.json-Si9LPvrdA3B9jYMlNQDqgohI8QojeN.gz"
+  },
+  "outputs/triagebench/hindsight-sessions-search/triage/hidden-500.json.gz": {
+    "sha": "c0c6d223be08f6a75f9f791511f62e9f41e157c8bef53a63ea99cefbbba10ead",
+    "url": "https://l4cy6iaq2c4g2ldt.public.blob.vercel-storage.com/outputs/triagebench/hindsight-sessions-search/triage/hidden-500.json-haxRAObDqXqEYLisldt1ZcrPXgaeFk.gz"
   }
 }

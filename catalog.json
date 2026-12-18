@@ -767,6 +767,17 @@
       "link": null,
       "logo": null
     },
+    "claude-note": {
+      "link": "https://github.com/crimeacs/claude-note",
+      "logo": null,
+      "variants": {
+        "local": {
+          "key": "claude-note",
+          "description": "claude-note: local-first Markdown/Obsidian memory engine with hybrid BM25-OR, local vector search, Qwen3 reranking, and optional 2-hop entity-bridged recall via QMD.",
+          "kind": "local"
+        }
+      }
+    },
     "cognee": {
       "key": "cognee",
       "description": "Graph-based knowledge extraction with FastEmbed (BAAI/bge-small-en-v1.5) + OpenAI LLM.",

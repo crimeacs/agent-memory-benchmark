@@ -51,6 +51,7 @@ only answers CL-Bench's QUERY/ANSWER JSON (CL-Bench runs the SQL); it gets no ta
 |---|---|---|
 | `hermes-none` | `amb_hermes_none` | nothing: a fresh Hermes home per question |
 | `hermes-rawlog` | `amb_hermes_rawlog` | the session store; `session_search` on, and told to search it (Hatchery's raw-log prompt as `agent.system_prompt`, `RAWLOG_PROMPT`) |
+| `hermes-rawlog-hs` | `amb_hermes_rawlog_hs` | `hermes-rawlog-log` with Hindsight as the store: each finished question appended to a Hindsight session (bank `retain_extraction_mode: chunks`, no observations, no consolidation: no LLM), and `sessions_list`/`sessions_search`/`sessions_read` answered by Hindsight's session search (`dolphinbench/harness/hs_sessions_mcp.py --kind sessions`; no `sessions_query`) |
 | `hermes-default` | `amb_hermes_default` | Hermes as shipped: built-in memory (`MEMORY.md`/`USER.md`) and `session_search`, no instruction |
 | `hermes-inject` | `amb_hermes_inject` | Hindsight plugin: auto-retain, recall on the current message injected (`recall_sync`), no tools (`memory_mode: context`) |
 | `hermes-hybrid` | `amb_hermes_hybrid` | Hindsight plugin: the same plus its tools (`memory_mode: hybrid`) |

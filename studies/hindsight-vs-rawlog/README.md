@@ -8,6 +8,11 @@ CL Bench, both run in one real agent (Hermes) with one model (Claude Haiku 5.5: 
 - DolphinBench in Hermes: `src/memory_bench/agents/hermes.py`, `dolphinbench/harness/isolated.py`, `agents/hermes/`
 - Judges: `dolphinbench/harness/judge.py` (official), `judge_haiku.py` (Haiku proxy, writes `passed_proxy`)
 - CL Bench arms: `clbench/systems/_amb/hermes.py` (`amb_hermes_rawlog_log` = Hatchery's raw log, `amb_hermes_hybrid` = Hindsight)
+- Raw log on Hindsight sessions (`hermes-rawlog-hs`, all three benchmarks): `dolphinbench/harness/hs_sessions_mcp.py`
+  serves the raw log's tools from Hindsight's session API (append, BM25 session search, read turns) instead of SQLite.
+  The bank stores chunks only (`retain_extraction_mode: chunks`, observations and consolidation off), so no LLM runs
+  on the server, and nothing is injected. Differences from the raw log: no SQL tools (`log_query`, `log_describe`,
+  `sessions_query`), DolphinBench gets `log_read` for whole messages, and search takes plain words (no FTS operators).
 - `prompt-mirror.txt`, `clb-prompt-mirror.txt`: Hatchery's prompts with only the memory sentences swapped for Hindsight
 - `hermes-plugin-source-text.diff`: the Hindsight Hermes plugin change used on DolphinBench (`recall_chunk_tokens`:
   recall also returns the source conversation)
@@ -48,6 +53,8 @@ RUN=(uv run amb run --dataset clbench --split database_exploration --category de
 # raw log
 env "${CLB[@]}" CLB_LOG_MCP=$PWD/dolphinbench/harness/log_mcp.py \
   "${RUN[@]}" --memory hermes-rawlog-log --name raw-log
+# raw log on Hindsight sessions (HINDSIGHT_HTTP_URL / HINDSIGHT_HTTP_KEY: a new bank per rollout)
+env "${CLB[@]}" "${RUN[@]}" --memory hermes-rawlog-hs --name raw-log-hindsight-sessions
 # Hindsight as shipped (the plugin as a user installs it: CLB_HERMES_PLUGIN_DIR, default ~/.hermes/plugins/hindsight)
 env "${CLB[@]}" "${HS[@]}" \
   "${RUN[@]}" --memory hermes-hybrid --name hindsight
@@ -68,6 +75,7 @@ env "${CLB[@]}" CLB_RUNS=3 "${HS[@]}" CLB_HS_EXTRA='{"recall_max_tokens": 1024}'
 ```bash
 uv run amb run --dataset triagebench --split hidden-500 --memory hermes-rawlog --name raw-log
 uv run amb run --dataset triagebench --split hidden-500 --memory hermes-hindsight --name hindsight
+uv run amb run --dataset triagebench --split hidden-500 --memory hermes-rawlog-hs --name raw-log-hindsight-sessions
 TRIAGE_BANK_WAIT=background \
   uv run amb run --dataset triagebench --split hidden-1000 --memory hermes-hindsight --name hindsight-back-to-back
 uv run amb run --dataset triagebench --split hidden-1000 --memory hermes-hindsight-recall2k --name hindsight-recall-2k-back-to-back

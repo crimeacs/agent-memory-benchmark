@@ -718,6 +718,11 @@
           "description": "Hatchery's raw log: the past verbatim, read with its tools (CL-Bench: sessions_list/search/read/query, DolphinBench: log_describe/search/query).",
           "kind": "local"
         },
+        "raw-log-on-hindsight-sessions": {
+          "key": "hermes-rawlog-hs",
+          "description": "The raw log stored in Hindsight sessions (retain=chunks, no LLM, no consolidation) and read with Hindsight's session search in place of the local search; no recall injected.",
+          "kind": "local"
+        },
         "builtin-memory+session_search": {
           "key": "hermes-default",
           "description": "Hermes as shipped: built-in memory (MEMORY.md / USER.md) and session_search, kept across questions.",

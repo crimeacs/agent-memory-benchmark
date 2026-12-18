@@ -73,6 +73,11 @@ class DolphinBenchMode(ResponseMode):
             result = await asyncio.to_thread(self._run_isolated, meta, SETUPS[memory.name])
         else:
             raise ValueError(f"dolphinbench has no set-up for '{memory.name}': one of hermes-hindsight, {', '.join(SETUPS)}")
+        used = result.get("usage") or {}
+        result["meta"] = {"seconds": result.get("seconds"), "cost_usd": used.get("estimated_cost_usd"),
+                          "input_tokens": used.get("input_tokens"), "output_tokens": used.get("output_tokens"),
+                          "cache_read_tokens": used.get("cache_read_tokens"),
+                          "cache_write_tokens": used.get("cache_write_tokens"), "memory_calls": result.get("memory_calls")}
         return AnswerResult(
             answer=result.get("answer", ""),
             reasoning=json.dumps({"tools_called": result.get("tools_called")}),

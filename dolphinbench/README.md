@@ -95,6 +95,11 @@ AMB_TOOL_SEARCH=off uv run amb run --dataset dolphinbench --split morgan --memor
   --name raw-log-hindsight-sessions
 ```
 
+Each test's container can run as a pod instead of on the local Docker: `AMB_HERMES_BACKEND=kubernetes`,
+`AMB_HERMES_K8S_CONTEXT`, `AMB_HERMES_K8S_NAMESPACE` (default `amb`), `AMB_HERMES_IMAGE` (the image above, pushed
+where the cluster pulls from), and optionally `AMB_HERMES_K8S_NODE_SELECTOR` (JSON). The published
+`raw-log-hindsight-sessions` runs did so; a loaded laptop makes Hermes' gateway miss its start deadline.
+
 `DOLPHINBENCH_MODEL` sets the agent model (default `claude-haiku-5-5`). Each row keeps the app calls,
 the judge's verdict (`db_passed_proxy`) and the settings the test ran with.
 

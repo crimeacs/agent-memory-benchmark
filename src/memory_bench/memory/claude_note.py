@@ -624,17 +624,7 @@ class ClaudeNoteMemoryProvider(MemoryProvider):
                     source_ids=[],
                 ))
 
-        raw = {
-            "engine": getattr(result, "engine", settings.engine),
-            "status": getattr(result, "status", ""),
-            "reason": getattr(result, "reason", ""),
-            "reranked": getattr(result, "reranked", False),
-            "ms": getattr(result, "ms", 0),
-            "collections": collections,
-            "hits": len(docs),
-            "scores": scores,
-        }
-        return docs, raw
+        return docs, None
 
     def cleanup(self) -> None:
         self._stop_server()

@@ -151,7 +151,7 @@ def test_prepare_ingest_and_retrieve_per_user_isolation(tmp_path: Path, monkeypa
     assert found[0].source_ids == ["b-db"]
     assert captured_settings[0].collections == ["u_alice"]
     assert captured_settings[0].engine == "cli"
-    assert raw is not None and raw["hits"] == 1
+    assert raw is None
 
     # Unknown user returns empty cleanly without error.
     with (

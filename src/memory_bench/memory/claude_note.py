@@ -263,8 +263,13 @@ class ClaudeNoteMemoryProvider(MemoryProvider):
             for msg in messages:
                 if not isinstance(msg, dict):
                     continue
-                role = str(msg.get("role", "user")).capitalize()
-                content = str(msg.get("content", "")).strip()
+                role = str(msg.get("speaker") or msg.get("role") or "user").strip()
+                if role.lower() in {"user", "assistant", "system"}:
+                    role = role.capitalize()
+                content = str(msg.get("text") or msg.get("content") or "").strip()
+                caption = str(msg.get("blip_caption") or "").strip()
+                if caption:
+                    content = f"{content} [Image: {caption}]".strip()
                 if content:
                     parts.append(f"{role}: {content}")
             if parts:
@@ -539,7 +544,7 @@ class ClaudeNoteMemoryProvider(MemoryProvider):
             budget=self._budget,
             min_prompt=1,
             index=self._index_name,
-            skip_paths=[],
+            skip_paths=[r"/_profile\.md$", r"/_ledger\.md$", r"/_timeline\.md$"],
             single_term_fallback=True,
             engine="server" if server_url else "cli",
             server_url=server_url or "http://127.0.0.1:8182",

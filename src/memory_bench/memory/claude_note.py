@@ -180,6 +180,11 @@ class ClaudeNoteMemoryProvider(MemoryProvider):
         self._hops = _env_int("CLAUDE_NOTE_HOPS", 1, 1, 2)
         self._recency_boost = _env_float("CLAUDE_NOTE_RECENCY_BOOST", 0.0, 0.0, 0.5)
         self._budget = _env_float("CLAUDE_NOTE_BUDGET", 15.0, 1.0, 120.0)
+        self._dream_enabled = _env_bool("CLAUDE_NOTE_DREAM", False)
+        self._dream_llm = _env_bool("CLAUDE_NOTE_DREAM_LLM", False)
+        self._dream_model = os.environ.get("CLAUDE_NOTE_DREAM_MODEL", "haiku").strip() or "haiku"
+        self._dream_extra = _env_int("CLAUDE_NOTE_DREAM_EXTRA", 4, 0, 8)
+        self._dream_by_col: dict[str, list] = {}
 
     def prepare(
         self,
@@ -431,9 +436,59 @@ class ClaudeNoteMemoryProvider(MemoryProvider):
 
         self._run_qmd("update")
         if self._use_vector:
-            self._run_qmd("embed")
+            self._embed_resumable()
+
+        if self._dream_enabled:
+            self._run_dream_pass()
 
         self._save_manifest()
+
+    def _embed_resumable(self, max_passes: int = 10) -> None:
+        """Run `qmd embed` in bounded passes to handle QMD's 30-min session timeout on large corpora."""
+        import sqlite3
+
+        db_path = self._xdg_cache / "qmd" / f"{self._index_name}.sqlite"
+        for _ in range(max_passes):
+            if db_path.is_file():
+                try:
+                    con = sqlite3.connect(db_path)
+                    tot = con.execute("SELECT count(distinct hash) FROM documents WHERE active=1").fetchone()[0]
+                    emb = con.execute("SELECT count(distinct hash) FROM content_vectors").fetchone()[0]
+                    con.close()
+                    if tot > 0 and emb >= tot:
+                        return
+                except Exception:
+                    pass
+            res = self._run_qmd("embed", check=False)
+            if res.returncode == 0 and not db_path.is_file():
+                return
+
+    def _run_dream_pass(self) -> None:
+        """Run `claude_note.dream` per user collection to build `_profile.md` & `_ledger.md`."""
+        _ensure_claude_note()
+        from claude_note import dream as cn_dream  # type: ignore[import-not-found]
+
+        self._dream_by_col = {}
+        for col in sorted(self._collections):
+            col_dir = self._vault_dir / col
+            if not col_dir.is_dir():
+                continue
+            cn_dream.dream_directory(
+                col_dir,
+                use_llm=self._dream_llm,
+                model=self._dream_model,
+            )
+            sessions = cn_dream.load_sessions_from_dir(col_dir)
+            cache_p = col_dir / cn_dream.CACHE_FILENAME
+            cache = json.loads(cache_p.read_text(encoding="utf-8")) if cache_p.is_file() else {}
+            sums = []
+            for s in sessions:
+                entry = cache.get(s.sha256)
+                if isinstance(entry, dict):
+                    sums.append(cn_dream.DreamSummary(s.session_id, s.date, list(entry.get("facts") or []), list(entry.get("preferences") or [])))
+                else:
+                    sums.append(cn_dream.distill_deterministic(s))
+            self._dream_by_col[col] = sums
 
     def _resolve_hit_document(self, hit_path: str, collection: str | None) -> Document | None:
         # QMD URIs look like `qmd://<collection>/<filename>.md` or relative/absolute paths.
@@ -529,6 +584,40 @@ class ClaudeNoteMemoryProvider(MemoryProvider):
             scores.append({"id": doc.id, "score": getattr(hit, "score", 0.0)})
             if len(docs) >= k:
                 break
+
+        # Optional v2.6.1 Dreaming augmentation: prepend distilled _profile/_ledger
+        # and expand verbatim hits via `dream_expand_sessions()`.
+        if self._dream_enabled and col and col in self._dream_by_col:
+            from claude_note import dream as cn_dream  # type: ignore[import-not-found]
+
+            sums = self._dream_by_col[col]
+            if self._dream_extra > 0:
+                extra_stems = cn_dream.dream_expand_sessions(
+                    query, sums, [_sanitize_slug(d.id) for d in docs], max_extra=self._dream_extra
+                )
+                for stem in extra_stems:
+                    rel = f"{col}/{stem}.md"
+                    extra_doc = self._docs_by_relpath.get(rel)
+                    if extra_doc and extra_doc.id not in seen_ids:
+                        seen_ids.add(extra_doc.id)
+                        docs.append(extra_doc)
+
+            # Sort verbatim docs chronologically, then prepend the distilled dream ledger
+            docs.sort(key=lambda d: (d.timestamp or "9999-99-99", d.id))
+            prof_p = self._vault_dir / col / cn_dream.PROFILE_FILENAME
+            ledg_p = self._vault_dir / col / cn_dream.LEDGER_FILENAME
+            dream_parts = []
+            if prof_p.is_file():
+                dream_parts.append(prof_p.read_text(encoding="utf-8").strip())
+            if ledg_p.is_file():
+                dream_parts.append(ledg_p.read_text(encoding="utf-8").strip())
+            if dream_parts:
+                docs.insert(0, Document(
+                    id=f"__dream_{col}__",
+                    content="\n\n".join(dream_parts),
+                    user_id=user_id,
+                    source_ids=[],
+                ))
 
         raw = {
             "engine": getattr(result, "engine", settings.engine),
